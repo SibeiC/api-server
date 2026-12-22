@@ -1,5 +1,6 @@
 package com.chencraft.model;
 
+import com.chencraft.common.security.Scope;
 import com.chencraft.configuration.NotUndefined;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -11,6 +12,7 @@ import lombok.ToString;
 import org.springframework.validation.annotation.Validated;
 
 import java.time.Instant;
+import java.util.Set;
 
 /**
  * OnboardingToken
@@ -29,9 +31,13 @@ public class OnboardingToken {
     @JsonProperty("validUntil")
     private Instant validUntil;
 
-    public OnboardingToken(String key, Instant validUntil) {
+    @JsonProperty("scopes")
+    private Set<Scope> scopes;
+
+    public OnboardingToken(String key, Instant validUntil, Set<Scope> scopes) {
         this.key = key;
         this.validUntil = validUntil;
+        this.scopes = scopes;
     }
 
     /**
@@ -52,5 +58,15 @@ public class OnboardingToken {
     @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Timestamp when the token expires")
     public @NotNull Instant getValidUntil() {
         return validUntil;
+    }
+
+    /**
+     * Scopes the certificate issued with this token will have
+     *
+     * @return scopes
+     **/
+    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "Scopes the certificate issued with this token will have")
+    public @NotNull Set<Scope> getScopes() {
+        return scopes;
     }
 }

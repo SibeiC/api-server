@@ -5,8 +5,12 @@
  */
 package com.chencraft.api.secure;
 
+import com.chencraft.common.security.RequiresScope;
+import com.chencraft.common.security.Scope;
 import com.chencraft.model.CertificateRenewal;
 import com.chencraft.model.CertificateRevokeRequest;
+import com.chencraft.model.DeviceCertificate;
+import com.chencraft.model.DeviceScopesRequest;
 import com.chencraft.model.OnboardingToken;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -27,7 +31,11 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+
+import java.util.List;
 
 import static com.chencraft.api.models.ResponseConstants.*;
 import static com.chencraft.api.models.TagConstants.TLS;
@@ -37,18 +45,50 @@ import static com.chencraft.api.models.TagConstants.TLS;
 @SecurityScheme(type = SecuritySchemeType.MUTUALTLS)
 public interface SecureCertificateApi {
 
-    @Operation(summary = "Issue onboarding token", description = "Issues a short-lived onboarding token for client certification issuance", security = {@SecurityRequirement(name = "mTLS")}, tags = {TLS})
+    @RequiresScope(Scope.CERT_ADMIN)
+    @Operation(summary = "Issue onboarding token", description = "Issues a short-lived onboarding token for client certification issuance. The issued certificate gets exactly the scopes listed here; without any it can only ping and renew.", security = {@SecurityRequirement(name = "mTLS")}, tags = {TLS})
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Responding with token and valid until time", content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = OnboardingToken.class))),
+            @ApiResponse(responseCode = "400", ref = INVALID_INPUT_RESPONSE),
             @ApiResponse(responseCode = "401", ref = UNAUTHORIZED_RESPONSE),
             @ApiResponse(ref = INTERNAL_SERVER_ERROR_RESPONSE)
     })
     @RequestMapping(value = "/authorize",
             produces = {MediaType.APPLICATION_JSON_VALUE},
             method = RequestMethod.GET)
-    ResponseEntity<@NonNull OnboardingToken> authorize();
+    ResponseEntity<@NonNull OnboardingToken> authorize(@Parameter(in = ParameterIn.QUERY, description = "Comma-separated scopes for the new device", example = "file:read,dns:write") @RequestParam(value = "scopes", required = false, defaultValue = "") List<String> scopes);
+
+    @RequiresScope(Scope.CERT_ADMIN)
+    @Operation(summary = "List active device certificates", description = "Lists every active client certificate with its scopes", security = {
+            @SecurityRequirement(name = "mTLS")}, tags = {TLS})
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Active certificates"),
+            @ApiResponse(responseCode = "401", ref = UNAUTHORIZED_RESPONSE),
+            @ApiResponse(ref = INTERNAL_SERVER_ERROR_RESPONSE)
+    })
+    @RequestMapping(value = "/certificate/devices",
+            produces = {MediaType.APPLICATION_JSON_VALUE},
+            method = RequestMethod.GET)
+    Flux<@NonNull DeviceCertificate> listDevices();
+
+    @RequiresScope(Scope.CERT_ADMIN)
+    @Operation(summary = "Set a device's scopes", description = "Replaces the scopes of the device's active certificate. Takes effect immediately, no reissue needed.", security = {
+            @SecurityRequirement(name = "mTLS")}, tags = {TLS})
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Scopes replaced"),
+            @ApiResponse(responseCode = "400", ref = INVALID_INPUT_RESPONSE),
+            @ApiResponse(responseCode = "401", ref = UNAUTHORIZED_RESPONSE),
+            @ApiResponse(responseCode = "404", description = "Device has no active certificate"),
+            @ApiResponse(ref = INTERNAL_SERVER_ERROR_RESPONSE)
+    })
+    @RequestMapping(value = "/certificate/scopes",
+            produces = {MediaType.TEXT_PLAIN_VALUE},
+            consumes = {MediaType.APPLICATION_JSON_VALUE},
+            method = RequestMethod.PUT)
+    Mono<@NonNull ResponseEntity<@NonNull String>> setScopes(@NotNull @Valid @RequestBody DeviceScopesRequest scopesRequest);
 
 
+    @RequiresScope({})
     @Operation(summary = "Renew client certificate", description = "Refresh client certificate before expiry", security = {
             @SecurityRequirement(name = "mTLS")}, tags = {TLS})
     @ApiResponses(value = {
@@ -63,6 +103,7 @@ public interface SecureCertificateApi {
             method = RequestMethod.POST)
     Mono<@NonNull ResponseEntity<?>> renew(@Parameter(in = ParameterIn.DEFAULT, description = "Certificate renewal request", schema = @Schema(implementation = CertificateRenewal.class)) @NotNull @Valid @RequestBody CertificateRenewal certificateRenewal);
 
+    @RequiresScope(Scope.CERT_ADMIN)
     @Operation(summary = "Revoke certificate(s)", description = "Revokes certificate record identified by mongoId, deviceId, or fingerprintSha256.", security = {
             @SecurityRequirement(name = "mTLS")}, tags = {TLS})
     @ApiResponses(value = {

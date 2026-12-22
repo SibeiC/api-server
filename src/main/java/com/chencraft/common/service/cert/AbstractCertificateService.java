@@ -1,5 +1,6 @@
 package com.chencraft.common.service.cert;
 
+import com.chencraft.common.security.Scope;
 import com.chencraft.model.CertificatePEM;
 import com.chencraft.model.mongo.CertificateRecord;
 import lombok.NonNull;
@@ -10,6 +11,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import reactor.core.publisher.Mono;
 
+import java.util.Set;
 import java.util.function.Consumer;
 
 import static com.chencraft.utils.PublisherUtils.fireAndForget;
@@ -19,8 +21,9 @@ public abstract class AbstractCertificateService implements CertificateService {
     protected final MTlsService mtlsService;
 
     @Override
-    public Mono<@NonNull ResponseEntity<?>> issueCertificate(String deviceId, boolean pemFormat) {
+    public Mono<@NonNull ResponseEntity<?>> issueCertificate(String deviceId, Set<Scope> scopes, boolean pemFormat) {
         CertificatePEM certificatePem = createCertificateAndPrivateKey(deviceId);
+        certificatePem.getRecord().setScopes(scopes);
         ResponseEntity<?> response;
 
         if (pemFormat) {

@@ -33,7 +33,7 @@ public class CertificateApiController implements CertificateApi {
     }
 
     /**
-     * Issues a device certificate if the provided onboarding token is valid.
+     * Issues a device certificate, with the scopes the token was created for, if the provided onboarding token is valid.
      *
      * @param token     onboarding token to authorize the request
      * @param deviceId  unique device identifier used within the PKI
@@ -42,10 +42,8 @@ public class CertificateApiController implements CertificateApi {
      */
     @Override
     public Mono<@NonNull ResponseEntity<?>> certificateIssue(String token, String deviceId, boolean pemFormat) {
-        if (!authTokenStorage.validateToken(token)) {
-            return Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build());
-        }
-
-        return certificateService.issueCertificate(deviceId, pemFormat);
+        return authTokenStorage.redeemToken(token)
+                               .map(redeemed -> certificateService.issueCertificate(deviceId, redeemed.getScopes(), pemFormat))
+                               .orElseGet(() -> Mono.just(ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()));
     }
 }

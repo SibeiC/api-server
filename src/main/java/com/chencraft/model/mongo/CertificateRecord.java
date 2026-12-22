@@ -1,5 +1,6 @@
 package com.chencraft.model.mongo;
 
+import com.chencraft.common.security.Scope;
 import com.chencraft.utils.CertificateUtils;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -11,6 +12,7 @@ import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.security.cert.X509Certificate;
 import java.time.Instant;
+import java.util.Set;
 
 @Document("certificates")
 @CompoundIndex(name = "fingerprint_deleted_idx", def = "{'fingerprintSha256': 1, 'isDeleted': 1}", unique = true)
@@ -31,6 +33,11 @@ public class CertificateRecord {
      * Identifier of the machine this cert was issued to.
      */
     private String machineId;
+
+    /**
+     * What this machine may do beyond ping and renew. Carried over on renewal.
+     */
+    private Set<Scope> scopes = Set.of();
 
     /**
      * Timestamps for cert lifecycle.
@@ -57,5 +64,12 @@ public class CertificateRecord {
         this.machineId = machineId;
         this.issuedAt = certificate.getNotBefore().toInstant();
         this.expiresAt = certificate.getNotAfter().toInstant();
+    }
+
+    /**
+     * @return granted scopes; empty for records that never had any assigned
+     */
+    public Set<Scope> getScopes() {
+        return scopes == null ? Set.of() : scopes;
     }
 }

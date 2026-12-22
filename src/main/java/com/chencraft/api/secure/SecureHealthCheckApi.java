@@ -1,5 +1,7 @@
 package com.chencraft.api.secure;
 
+import com.chencraft.common.security.RequiresScope;
+import com.chencraft.common.security.Scope;
 import com.chencraft.model.HealthCheckTargetRequest;
 import com.chencraft.model.mongo.HealthCheckTarget;
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,6 +33,7 @@ import static com.chencraft.api.models.TagConstants.HEALTHCHECK;
 @SecurityScheme(type = SecuritySchemeType.MUTUALTLS, name = "mTLS")
 public interface SecureHealthCheckApi {
 
+    @RequiresScope(Scope.HEALTHCHECK_READ)
     @Operation(summary = "List monitored health-check targets",
             description = "Returns all registered health-check targets along with their latest probe outcome.",
             security = {@SecurityRequirement(name = "mTLS")}, tags = {HEALTHCHECK})
@@ -44,6 +47,7 @@ public interface SecureHealthCheckApi {
             method = RequestMethod.GET)
     Flux<@NonNull HealthCheckTarget> listTargets();
 
+    @RequiresScope(Scope.HEALTHCHECK_WRITE)
     @Operation(summary = "Register a new health-check target",
             description = "Adds a URL to the monitored set. The scheduled sweep will start probing it on the next tick.",
             security = {@SecurityRequirement(name = "mTLS")}, tags = {HEALTHCHECK})
@@ -62,6 +66,7 @@ public interface SecureHealthCheckApi {
                     schema = @Schema(implementation = HealthCheckTargetRequest.class))
             @NotNull @Valid @RequestBody HealthCheckTargetRequest request);
 
+    @RequiresScope(Scope.HEALTHCHECK_WRITE)
     @Operation(summary = "Delete a health-check target by id",
             description = "Soft-deletes the target so the scheduler will stop probing it.",
             security = {@SecurityRequirement(name = "mTLS")}, tags = {HEALTHCHECK})

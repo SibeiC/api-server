@@ -26,6 +26,7 @@ import java.time.Instant;
 import java.util.Objects;
 
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -115,7 +116,7 @@ public class SecureCertificateApiControllerTest {
                          Assertions.assertNotNull(pem.getCertificate());
                          Assertions.assertNotNull(pem.getPrivateKey());
                      });
-        verify(certificateService).issueCertificate(eq(TEST_CLIENT_CN), anyBoolean());
+        verify(certificateService).issueCertificate(eq(TEST_CLIENT_CN), anySet(), anyBoolean());
     }
 
     @Test
@@ -159,7 +160,7 @@ public class SecureCertificateApiControllerTest {
                      .expectStatus().isOk()
                      .expectBody(CertificatePEM.class)
                      .consumeWith(response -> Assertions.assertNotNull(response.getResponseBody()));
-        verify(certificateService).issueCertificate(eq(TEST_CLIENT_CN), anyBoolean());
+        verify(certificateService).issueCertificate(eq(TEST_CLIENT_CN), anySet(), anyBoolean());
     }
 
     private CertificateRecord newRecord(String deviceId, String fingerprint) {

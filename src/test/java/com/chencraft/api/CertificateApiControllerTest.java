@@ -39,7 +39,7 @@ public class CertificateApiControllerTest {
     @BeforeEach
     public void setup() {
         when(clock.instant()).thenReturn(now);
-        token = authTokenStorage.createToken();
+        token = authTokenStorage.createToken(java.util.Set.of());
 
         now = now.plusSeconds(60);
         when(clock.instant()).thenReturn(now);

@@ -2,6 +2,7 @@ package com.chencraft.common.service.cert;
 
 import com.chencraft.common.component.Cleanable;
 import com.chencraft.common.mongo.CertificateRepository;
+import com.chencraft.common.security.Scope;
 import com.chencraft.model.mongo.CertificateRecord;
 import lombok.NonNull;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +15,7 @@ import reactor.core.publisher.Mono;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Set;
 
 import static com.chencraft.utils.PublisherUtils.fireAndForget;
 
@@ -46,6 +48,31 @@ public class MTlsService implements Cleanable {
                                                     return certRepo.save(old);
                                                 })
                                                 .then(Mono.just(savedRecord)));
+    }
+
+    /**
+     * Certificates that are neither revoked nor expired.
+     */
+    public Flux<@NonNull CertificateRecord> findActive() {
+        Instant now = clock.instant();
+        return certRepo.findByIsDeletedFalseAndRevokedAtIsNull()
+                       .filter(record -> record.getExpiresAt() == null || record.getExpiresAt().isAfter(now));
+    }
+
+    /**
+     * Replace the scopes of all active certificates for a device (machineId).
+     *
+     * @return Mono<Long> count of updated records.
+     */
+    @CacheEvict(value = "certificatesByFingerprint", allEntries = true)
+    public Mono<@NonNull Long> setScopes(String deviceId, Set<Scope> scopes) {
+        return certRepo.findByMachineIdAndIsDeletedFalse(deviceId)
+                       .filter(record -> record.getRevokedAt() == null)
+                       .flatMap(record -> {
+                           record.setScopes(scopes);
+                           return certRepo.save(record);
+                       })
+                       .count();
     }
 
     /**

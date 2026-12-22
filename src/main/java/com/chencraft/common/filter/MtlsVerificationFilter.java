@@ -2,6 +2,8 @@ package com.chencraft.common.filter;
 
 
 import com.chencraft.common.component.AlertMessenger;
+import com.chencraft.common.security.ClientIdentity;
+import com.chencraft.common.security.Scope;
 import com.chencraft.common.service.cert.MTlsService;
 import com.chencraft.model.mongo.CertificateRecord;
 import com.chencraft.utils.CertificateUtils;
@@ -21,6 +23,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
+import java.util.EnumSet;
 
 @Slf4j
 @Component
@@ -94,6 +97,9 @@ public class MtlsVerificationFilter extends OncePerRequestFilter {
             return;
         }
 
+        // Only reachable without a record when the Mongo check is off (tests): nothing to look scopes up in, allow all.
+        ClientIdentity identity = new ClientIdentity("unknown-device", EnumSet.allOf(Scope.class));
+
         if (clientCert != null) {
             // Client cert should always be present when proxied through nginx, it is not available when running tests
             String fingerprint;
@@ -124,8 +130,13 @@ public class MtlsVerificationFilter extends OncePerRequestFilter {
                 alertMessenger.alertRevokedCertificateAccess(certRecord, request.getRequestURI());
                 return;
             }
+
+            if (certRecord != null) {
+                identity = new ClientIdentity(certRecord.getMachineId(), certRecord.getScopes());
+            }
         }
 
+        identity.attachTo(request);
         filterChain.doFilter(request, response);
     }
 }

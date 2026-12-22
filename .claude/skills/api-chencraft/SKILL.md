@@ -93,6 +93,7 @@ curl -i --cert "$MTLS_PEM" \
 ```
 
 - 200 + `pong` → mTLS handshake AND server-side cert lookup both passed
+- 403 `Missing scope: …` → identity is fine, but this device may not call that endpoint; see Scopes
 - 401 `mTLS required` → nginx didn't see a valid client cert (check paths)
 - 401 `Certificate record not found` → cert presented but unknown to Mongo
 - 401 `Certificate revoked` → cert is in the revoked set; issue a new one
@@ -103,6 +104,27 @@ nginx sets `X-Client-Cert` / `X-Client-Verify` on the upstream request; the
 filter rejects anything that didn't pass `ssl_verify_client` and (when
 `app.mtls.mongo-check-mandatory=true`) cross-checks the SHA-256 fingerprint
 against `CertificateRecord` in MongoDB.
+
+---
+
+## Scopes
+
+The certificate proves which device is calling; scopes decide what it may do. They are stored on the
+device's `CertificateRecord` in MongoDB, not in the certificate, so changing them needs no reissue.
+Any device with a valid cert can `ping` and `renew`; everything else needs the scope in the endpoint
+table. A denied call returns 403 `{"status":403,"message":"Missing scope: dns:write"}` and emails the
+alert recipient (once per device and scope per day).
+
+`file:read`, `file:write` (upload + delete), `github:read`, `dns:write`, `healthcheck:read`,
+`healthcheck:write`, `notify:send`, `cert:admin` (onboard, revoke, assign scopes: effectively full
+admin, since it can grant itself the rest).
+
+- A new device gets exactly the scopes named in `/secure/authorize?scopes=…`; none if omitted.
+- Renewal carries scopes over unchanged.
+- `PUT /secure/certificate/scopes` **replaces** the whole set, so include the ones to keep.
+
+Give a device only what it uses. On a 403, tell the user which scope is missing; do not switch to
+another device's certificate.
 
 ---
 
@@ -123,21 +145,23 @@ mTLS; everything else is public (but some have their own auth, noted below).
 
 ### Secure (mTLS required)
 
-| Method | Path                                        | Tag         | Body / Params                                                |
-|--------|---------------------------------------------|-------------|--------------------------------------------------------------|
-| GET    | `/secure/ping`                              | tls         | —                                                            |
-| GET    | `/secure/authorize`                         | tls         | Returns short-lived `OnboardingToken` for new-device flow.   |
-| POST   | `/secure/certificate/renew`                 | tls         | JSON `CertificateRenewal { pemFormat? }`. **`deviceId` is server-authoritative** — derived from the verified client cert CN; any value in the body is ignored. |
-| POST   | `/secure/certificate/revoke`                | tls         | JSON `CertificateRevokeRequest { mongoId?, deviceId?, fingerprintSha256?, revokeReason? }` — at least one identifier required |
-| GET    | `/secure/file/{filename}`                   | file        | Private R2 download.                                         |
-| POST   | `/secure/file`                              | file        | `multipart/form-data`: `file` (binary) + `destination` (`PUBLIC`/`PRIVATE`/`SHARE`) |
-| DELETE | `/secure/file/{filename}?namespace=…`       | file        | `namespace` ∈ `PUBLIC`/`PRIVATE`/`SHARE`                     |
-| GET    | `/secure/github/file?repo=&path=&branch=`   | github      | Proxies a private GitHub repo file via server-side token.    |
-| PUT    | `/secure/cloudflare/ddns`                   | cloudflare  | JSON `DDNSRequest { hostname, dnsType, myIp?, proxied? }`. If `myIp` omitted, server uses caller's remote address. |
-| GET    | `/secure/healthcheck/targets`               | healthcheck | Lists registered probe targets with latest outcome.          |
-| POST   | `/secure/healthcheck/targets`               | healthcheck | JSON `HealthCheckTargetRequest { name, url, expectedStatus?, timeoutSeconds?, failureThresholdMinutes?, retryAttempts?, retryDelaySeconds? }` |
-| DELETE | `/secure/healthcheck/targets/{id}`          | healthcheck | Soft-deletes a probe target.                                 |
-| POST   | `/secure/notify`                            | notification | JSON `NotificationRequest { subject, body, level? }` — `level` ∈ `INFO`/`WARNING`/`ERROR` (default `INFO`). Emails the fixed alert recipient (`app.alert.recipient`) via iCloud SMTP; caller cannot choose the recipient. Subject is prefixed with the caller cert CN. Returns 202 `queued` (async delivery). Limits: subject ≤200, body ≤20000 chars. |
+| Method | Path                                        | Tag         | Scope | Body / Params                                                |
+|--------|---------------------------------------------|-------------|-------|--------------------------------------------------------------|
+| GET    | `/secure/ping`                              | tls         | — | —                                                            |
+| GET    | `/secure/authorize`                         | tls         | `cert:admin` | Query `scopes` = comma-separated scopes for the new device. Returns short-lived `OnboardingToken { token, validUntil, scopes }`. |
+| POST   | `/secure/certificate/renew`                 | tls         | — | JSON `CertificateRenewal { pemFormat? }`. **`deviceId` is server-authoritative** — derived from the verified client cert CN; any value in the body is ignored. |
+| POST   | `/secure/certificate/revoke`                | tls         | `cert:admin` | JSON `CertificateRevokeRequest { mongoId?, deviceId?, fingerprintSha256?, revokeReason? }` — at least one identifier required |
+| GET    | `/secure/certificate/devices`               | tls         | `cert:admin` | Lists active certs: `{ deviceId, fingerprintSha256, scopes, issuedAt, expiresAt }`. |
+| PUT    | `/secure/certificate/scopes`                | tls         | `cert:admin` | JSON `DeviceScopesRequest { deviceId, scopes: [] }`. 404 if the device has no active cert. |
+| GET    | `/secure/file/{filename}`                   | file        | `file:read` | Private R2 download.                                         |
+| POST   | `/secure/file`                              | file        | `file:write` | `multipart/form-data`: `file` (binary) + `destination` (`PUBLIC`/`PRIVATE`/`SHARE`) |
+| DELETE | `/secure/file/{filename}?namespace=…`       | file        | `file:write` | `namespace` ∈ `PUBLIC`/`PRIVATE`/`SHARE`                     |
+| GET    | `/secure/github/file?repo=&path=&branch=`   | github      | `github:read` | Proxies a private GitHub repo file via server-side token.    |
+| PUT    | `/secure/cloudflare/ddns`                   | cloudflare  | `dns:write` | JSON `DDNSRequest { hostname, dnsType, myIp?, proxied? }`. If `myIp` omitted, server uses caller's remote address. |
+| GET    | `/secure/healthcheck/targets`               | healthcheck | `healthcheck:read` | Lists registered probe targets with latest outcome.          |
+| POST   | `/secure/healthcheck/targets`               | healthcheck | `healthcheck:write` | JSON `HealthCheckTargetRequest { name, url, expectedStatus?, timeoutSeconds?, failureThresholdMinutes?, retryAttempts?, retryDelaySeconds? }` |
+| DELETE | `/secure/healthcheck/targets/{id}`          | healthcheck | `healthcheck:write` | Soft-deletes a probe target.                                 |
+| POST   | `/secure/notify`                            | notification | `notify:send` | JSON `NotificationRequest { subject, body, level? }` — `level` ∈ `INFO`/`WARNING`/`ERROR` (default `INFO`). Emails the fixed alert recipient (`app.alert.recipient`) via iCloud SMTP; caller cannot choose the recipient. Subject is prefixed with the caller cert CN. Returns 202 `queued` (async delivery). Limits: subject ≤200, body ≤20000 chars. |
 
 The `/secure/` prefix is wired by
 `src/main/java/com/chencraft/common/config/SecurePathConfig.java` — every
@@ -159,7 +183,16 @@ curl "https://api.chencraft.com/certificate/issue\
 
 ```sh
 curl --cert "$MTLS_PEM" \
-     https://api.chencraft.com/secure/authorize
+     "https://api.chencraft.com/secure/authorize?scopes=notify:send"
+```
+
+### Change what a device may do
+
+```sh
+curl --cert "$MTLS_PEM" \
+     -X PUT https://api.chencraft.com/secure/certificate/scopes \
+     -H 'Content-Type: application/json' \
+     -d '{"deviceId":"router-home","scopes":["notify:send"]}'
 ```
 
 ### Upload a private file
@@ -224,6 +257,7 @@ Refresh it whenever:
 - A controller is added, renamed, or removed under `com.chencraft.api.*`.
 - A request/response model changes shape (new required field, renamed field,
   enum value added).
+- A `@RequiresScope` or the `Scope` enum changes.
 - `SecurePathConfig`, `MtlsVerificationFilter`, or `SecurityConfig` changes
   what counts as protected.
 - The set of supported tags in `api/models/TagConstants.java` changes.

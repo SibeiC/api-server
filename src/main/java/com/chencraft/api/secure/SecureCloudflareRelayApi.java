@@ -1,5 +1,7 @@
 package com.chencraft.api.secure;
 
+import com.chencraft.common.security.RequiresScope;
+import com.chencraft.common.security.Scope;
 import com.chencraft.model.DDNSRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -25,6 +27,7 @@ import static com.chencraft.api.models.TagConstants.CLOUDFLARE;
 @Validated
 @SecurityScheme(type = SecuritySchemeType.MUTUALTLS)
 public interface SecureCloudflareRelayApi {
+    @RequiresScope(Scope.DNS_WRITE)
     @Operation(summary = "Update DNS record in Cloudflare", description = "Automatically create and update DNS record for given hostname", security = {@SecurityRequirement(name = "mTLS")}, tags = {CLOUDFLARE})
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", ref = OK_RESPONSE),

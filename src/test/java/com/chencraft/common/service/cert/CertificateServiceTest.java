@@ -1,5 +1,6 @@
 package com.chencraft.common.service.cert;
 
+import com.chencraft.common.security.Scope;
 import com.chencraft.model.CertificatePEM;
 import com.chencraft.model.mongo.CertificateRecord;
 import lombok.NonNull;
@@ -14,6 +15,7 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.time.Instant;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -29,7 +31,7 @@ public class CertificateServiceTest {
 
     @Test
     void returnsJsonBodyWhenPemFormatFalseAndTriggersInsert() {
-        ResponseEntity<?> entity = service.issueCertificate("dev1", false).block();
+        ResponseEntity<?> entity = service.issueCertificate("dev1", Set.of(Scope.NOTIFY_SEND), false).block();
         assertNotNull(entity);
         assertTrue(entity.getStatusCode().is2xxSuccessful());
         assertInstanceOf(CertificatePEM.class, entity.getBody());
@@ -39,12 +41,12 @@ public class CertificateServiceTest {
         assertTrue(pem.getValidUntil().isAfter(Instant.now()));
 
         // doOnSuccess should have fired insertNewRecord
-        verify(mtlsService, times(1)).insertNewRecord(any());
+        verify(mtlsService, times(1)).insertNewRecord(argThat(record -> record.getScopes().equals(Set.of(Scope.NOTIFY_SEND))));
     }
 
     @Test
     void returnsPemAttachmentWhenPemFormatTrueAndHeadersSet() {
-        ResponseEntity<?> entity = service.issueCertificate("dev2", true).block();
+        ResponseEntity<?> entity = service.issueCertificate("dev2", Set.of(), true).block();
         assertNotNull(entity);
         assertTrue(entity.getStatusCode().is2xxSuccessful());
         assertInstanceOf(String.class, entity.getBody());
@@ -68,7 +70,7 @@ public class CertificateServiceTest {
             }
 
             @Override
-            public Mono<@NonNull ResponseEntity<?>> issueCertificate(String deviceId, boolean pemFormat) {
+            public Mono<@NonNull ResponseEntity<?>> issueCertificate(String deviceId, Set<Scope> scopes, boolean pemFormat) {
                 ResponseEntity<?> resp = ResponseEntity.status(500).build();
                 // Use doOnSuccess with our consumer to mimic the base behavior path; since status is 5xx, insertNewRecord must NOT be called
                 return Mono.<ResponseEntity<?>>just(resp)
@@ -81,7 +83,7 @@ public class CertificateServiceTest {
             }
         };
 
-        faulty.issueCertificate("dev3", false).block();
+        faulty.issueCertificate("dev3", Set.of(), false).block();
         verify(mtlsService, Mockito.never()).insertNewRecord(any());
     }
 }

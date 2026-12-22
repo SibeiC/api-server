@@ -1,5 +1,7 @@
 package com.chencraft.configuration;
 
+import com.chencraft.common.security.RequiresScope;
+import com.chencraft.common.security.Scope;
 import com.chencraft.model.CertificatePEM;
 import com.chencraft.model.ErrorResponse;
 import io.swagger.v3.core.converter.ModelConverters;
@@ -16,12 +18,15 @@ import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.tags.Tag;
+import org.springdoc.core.customizers.OperationCustomizer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static com.chencraft.api.models.ResponseConstants.*;
 import static com.chencraft.api.models.TagConstants.*;
@@ -64,6 +69,23 @@ public class SwaggerDocumentationConfig {
                 .addServersItem(new Server().url(serverUrl).description(serverDescription))
                 .tags(generateTags())
                 .components(generateComponents());
+    }
+
+    /**
+     * Documents each secure endpoint's {@link RequiresScope} and the resulting 403.
+     */
+    @Bean
+    public OperationCustomizer scopeDocumentation() {
+        return (operation, handlerMethod) -> {
+            RequiresScope required = handlerMethod.getMethodAnnotation(RequiresScope.class);
+            if (required != null && required.value().length > 0) {
+                String scopes = Arrays.stream(required.value()).map(Scope::getValue).collect(Collectors.joining("`, `"));
+                String description = operation.getDescription() == null ? "" : operation.getDescription() + "\n\n";
+                operation.setDescription(description + "Required scope: `" + scopes + "`");
+                operation.getResponses().addApiResponse("403", new ApiResponse().$ref(FORBIDDEN_RESPONSE));
+            }
+            return operation;
+        };
     }
 
     private static List<Tag> generateTags() {

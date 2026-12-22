@@ -1,5 +1,7 @@
 package com.chencraft.api.secure;
 
+import com.chencraft.common.security.RequiresScope;
+import com.chencraft.common.security.Scope;
 import com.chencraft.model.NotificationRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -27,6 +29,7 @@ import static com.chencraft.api.models.TagConstants.NOTIFICATION;
 @SecurityScheme(type = SecuritySchemeType.MUTUALTLS, name = "mTLS")
 public interface SecureNotificationApi {
 
+    @RequiresScope(Scope.NOTIFY_SEND)
     @Operation(summary = "Send a notification email",
             description = "Relays a notification through the iCloud SMTP route to the configured alert recipient. "
                     + "The sending device (client cert CN) is stamped into the subject and body. Delivery is asynchronous.",

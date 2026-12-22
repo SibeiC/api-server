@@ -1,5 +1,6 @@
 package com.chencraft.common.component;
 
+import com.chencraft.common.security.Scope;
 import com.chencraft.model.OnboardingToken;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
@@ -9,6 +10,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Repository
@@ -26,16 +29,22 @@ public class AuthorizationTokenStorage implements Cleanable {
         random = new SecureRandom();
     }
 
-    public OnboardingToken createToken() {
+    public OnboardingToken createToken(Set<Scope> scopes) {
         Instant validUntil = clock.instant()
                                   .plusSeconds(TOKEN_EXPIRATION_TIME_IN_MINUTES * 60);
-        OnboardingToken token = new OnboardingToken(getKey(), validUntil);
+        OnboardingToken token = new OnboardingToken(getKey(), validUntil, scopes);
         tokens.put(token.getKey(), token);
         return token;
     }
 
-    public boolean validateToken(String key) {
-        return tokens.containsKey(key) && tokens.get(key).getValidUntil().isAfter(clock.instant()) && tokens.remove(key) != null;
+    /**
+     * Consumes a token: each one works once.
+     *
+     * @return the token, or empty when it is unknown, already used or expired
+     */
+    public Optional<OnboardingToken> redeemToken(String key) {
+        return Optional.ofNullable(tokens.remove(key))
+                       .filter(token -> token.getValidUntil().isAfter(clock.instant()));
     }
 
     private synchronized String getKey() {

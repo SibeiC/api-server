@@ -39,6 +39,7 @@ mvn -P ci -Dtest=com.chencraft.common.service.HashServiceTest#testValidateHash t
 ### Security (`common/filter/`, `common/config/SecurityConfig.java`)
 - **mTLS enforcement** on `/secure/**` paths via `MtlsVerificationFilter` — validates `X-Client-Cert` and `X-Client-Verify` headers set by Nginx reverse proxy
 - Certificate fingerprints verified against MongoDB records
+- **Per-device scopes** (`common/security/`): the filter attaches a `ClientIdentity` (device + scopes from its `CertificateRecord`); `ScopeInterceptor` checks it against the endpoint's `@RequiresScope`. Every `/secure` endpoint must declare one (`{}` = any device), otherwise it is rejected
 - HSTS enabled, CSRF disabled
 
 ### Service Layer (`common/service/`)
@@ -75,6 +76,7 @@ The `/api-chencraft` skill at `.claude/skills/api-chencraft/SKILL.md` is the can
 - Anything under `src/main/java/com/chencraft/api/` (controllers or generated `*Api` interfaces — endpoint paths, methods, params, request/response bodies)
 - `src/main/java/com/chencraft/common/config/SecurePathConfig.java` (the `/secure/` prefix rule)
 - `src/main/java/com/chencraft/common/filter/MtlsVerificationFilter.java` or `common/config/SecurityConfig.java` (what counts as protected, headers consumed)
+- `src/main/java/com/chencraft/common/security/` (scopes and which endpoint needs which)
 - `src/main/java/com/chencraft/api/models/TagConstants.java` (OpenAPI tag set)
 - Request/response models under `src/main/java/com/chencraft/model/` that are referenced by an API surface
 

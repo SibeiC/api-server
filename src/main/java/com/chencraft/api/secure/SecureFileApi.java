@@ -5,6 +5,8 @@
  */
 package com.chencraft.api.secure;
 
+import com.chencraft.common.security.RequiresScope;
+import com.chencraft.common.security.Scope;
 import com.chencraft.model.FileUpload;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -27,6 +29,7 @@ import static com.chencraft.api.models.TagConstants.FILE;
 @Validated
 public interface SecureFileApi {
 
+    @RequiresScope(Scope.FILE_READ)
     @Operation(summary = "Download file from private storage", description = "Download file with private scope", security = {
             @SecurityRequirement(name = "mTLS")}, tags = {FILE})
     @ApiResponses(value = {
@@ -39,6 +42,7 @@ public interface SecureFileApi {
     ResponseEntity<@NonNull Resource> secureFile(@Parameter(in = ParameterIn.PATH, description = "Filename to be downloaded", required = true, schema = @Schema(), example = "test_connection") @PathVariable("filename") String filename
     );
 
+    @RequiresScope(Scope.FILE_WRITE)
     @Operation(summary = "Upload file to specific storage location", description = "Upload file to cloud storage", security = {@SecurityRequirement(name = "mTLS")}, tags = {FILE})
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "File being uploaded successfully"),
@@ -50,6 +54,7 @@ public interface SecureFileApi {
             method = RequestMethod.POST)
     ResponseEntity<?> uploadFile(@ModelAttribute @Valid FileUpload request);
 
+    @RequiresScope(Scope.FILE_WRITE)
     @Operation(summary = "Delete file from storage", description = "Delete file if exists",
             security = {@SecurityRequirement(name = "mTLS")}, tags = {FILE})
     @ApiResponses(value = {

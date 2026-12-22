@@ -1,5 +1,7 @@
 package com.chencraft.api.secure;
 
+import com.chencraft.common.security.RequiresScope;
+import com.chencraft.common.security.Scope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
@@ -22,6 +24,7 @@ import static com.chencraft.api.models.TagConstants.GITHUB;
 public interface SecureGitHubApi {
 
     @SuppressWarnings("NullableProblems")
+    @RequiresScope(Scope.GITHUB_READ)
     @Operation(
             summary = "Fetch a file from a private GitHub repo",
             description = "Fetches the raw file bytes from GitHub using a read-only token. See [GitHub API Docs](https://docs.github.com/en/rest/repos/contents?apiVersion=2022-11-28#get-repository-content) for details.",

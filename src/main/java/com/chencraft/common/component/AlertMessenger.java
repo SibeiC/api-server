@@ -112,6 +112,19 @@ public class AlertMessenger {
     }
 
     /**
+     * Sends an alert email that a device was refused an endpoint its certificate has no scope for.
+     */
+    public void alertScopeDenied(String deviceId, String endpoint, String missingScopes) {
+        log.info("Sending alert for scope denial: {} {}", deviceId, endpoint);
+
+        String subject = "Device " + deviceId + " denied: missing scope " + missingScopes;
+        String body = deviceId + " called " + endpoint + " but its certificate lacks scope " + missingScopes + ".\n\n"
+                + "If this is expected, grant it with PUT /secure/certificate/scopes. If not, the device may be compromised.\n"
+                + "Repeats are not emailed for 24 hours.";
+        taskExecutor.execute(() -> mailService.sendMail(defaultRecipient, MailFlag.WARNING, subject, body));
+    }
+
+    /**
      * Sends an alert email that a file has been uploaded for one-time sharing.
      *
      * @param filename  name of the uploaded file
